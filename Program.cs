@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using Zdtx.Core;
 using Zdtx.Mcp;
 using Zdtx.Tia;
@@ -12,6 +13,13 @@ namespace Zdtx
     {
         private static int Main(string[] args)
         {
+            // stdio 与控制台统一 UTF-8（无 BOM），中文路径/块名不乱码。
+            try
+            {
+                Console.InputEncoding = new UTF8Encoding(false);
+                Console.OutputEncoding = new UTF8Encoding(false);
+            }
+            catch { /* 无控制台时忽略，StdioServer 自带 UTF-8 流 */ }
             if (args.Length > 0)
             {
                 switch (args[0])

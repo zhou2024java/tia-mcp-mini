@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-27
+- 官方 V21 签名修正：软件走 GetService<SoftwareContainer>().Software 转型分发；ExportAsDocuments 两参数（目录+无扩展名）查 State/Messages；ImportFromDocuments 改 Blocks/Types 组合接收者、枚举 Siemens.Engineering.SW.ImportDocumentOptions；XML 导入改 Blocks.Import/TagTables.Import/Screens.Import；软件单元改 PlcUnitProvider.UnitGroup.Units+SafetyUnits；经典屏 ScreenFolder.Screens/Folders 递归并补 TagFolder/VBScriptFolder/TextLists XML；备份枚举 ProjectArchivationMode；EnumValue 失败 fail-closed
+- 防假成功：export/compile 零软件/零导出/零编译明确报错且不动旧树；compile 用 ErrorCount/WarningCount、device 无匹配报错；导入结果状态白名单
+- 导入分类：只读生成物（hardware/network/xref/HMI JSON/单独 .s7res）跳过并预览明示；监控表/经典屏非画面 XML 明确拒绝；F 块只认 XML 写回；按 meta 组路径路由、meta key 真实相对路径、设备找不到 fail-closed（删 FirstPlc 回退）
+- 导出同步删陈旧文件，用户改过保留副本到 .backups/stale-* 并警告；Manifest Scan 排除 .backups/.staging/xref.md 及点目录
+- 连接健壮：connect 失败回滚可重试、多项目 fail-closed、portal_lost 清状态；MtaWorker 超时/取消任务 Abandoned 不迟到执行；status/doctor 绕队列读快照
+- 协议与参数：未知参数白名单校验（dryrun 拼错列合法键）；stdio UTF-8；Progress AsyncLocal；取消集合只跟踪 in-flight；initialize 只回支持版本
+- 文件安全：manifest/meta 原子写、损坏报错停手；outDir 禁等于工作目录根
+- 注解修正 export/compile 非 readOnly；doctor 真查目录可写、有问题 headline 非 ok；READ_ONLY 支持 true/1；版本统一 0.4.0
+- 省上下文：index 摘要截断、search 默认 20 钳上限、dryRun/清单封顶 30、compile 单条截断错误优先、错误消息截断
+- 自检扩至 31 项（Scan 排除、未知参数、manifest/meta 损坏、陈旧同步、导入分类、Abandoned 等 P0 回归）
+
 ## 0.3.1 - 2026-12-27
 - 对照西门子官方 V21 Openness 文档修正：注册表键改官方 21.0 路径、预加载模块化程序集（Step7/Safety/WinCC/WinCCUnified）、枚举跨程序集查找、compile 改走 ICompilable 并覆盖 HMI、doctor 注明 AllowList 版本无关
 
