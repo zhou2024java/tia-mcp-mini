@@ -5,3 +5,6 @@ obj/
 tia-export/
 *.ap21
 *.zap21
+.backups/
+.tia-audit.log
+.tia-manifest.json

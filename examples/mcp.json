@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "tia": {
+      "command": "C:\\path\\to\\tia-mcp-mini.exe",
+      "env": {
+        "TIA_MCP_WORKDIR": "C:\\tia-work",
+        "TIA_MCP_TIMEOUT": "180"
+      }
+    }
+  }
+}
