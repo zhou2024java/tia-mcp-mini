@@ -1,0 +1,7 @@
+bin/
+obj/
+.vs/
+*.user
+tia-export/
+*.ap21
+*.zap21

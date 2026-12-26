@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>tia-mcp-mini</AssemblyName>
+    <RootNamespace>Zdtx</RootNamespace>
+    <!-- Openness 程序集不可再分发，运行时从本机博途目录加载，见 Tia/OpennessLoader.cs -->
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+</Project>
