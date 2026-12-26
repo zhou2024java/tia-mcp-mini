@@ -5,9 +5,9 @@
     <LangVersion>7.3</LangVersion>
     <AssemblyName>tia-mcp-mini</AssemblyName>
     <RootNamespace>Zdtx</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Authors>zdtx</Authors>
-    <Description>Minimal MCP server for Siemens TIA Portal V21: 5 tools, read everything to a local source tree.</Description>
+    <Description>Minimal MCP server for Siemens TIA Portal V21: 7 tools, read everything to a local source tree.</Description>
     <Deterministic>true</Deterministic>
     <!-- Openness 程序集不可再分发，运行时从本机博途目录加载，见 Tia/OpennessLoader.cs。
          不要添加 Siemens DLL 引用，更不要 Copy Local。 -->

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2026-12-27
+- 新增 doctor（环境体检）与 search（源码树搜索）工具，共 7 个
+- import_changed：dryRun diff 预览、冲突检查、依赖顺序导入、查导入结果 State/Messages、保存策略
+- export_all：暂存增量同步、软件单元、监控表、HMI 变量/报警/文本列表/连接、网络摘要、meta 映射、.base 基线
+- 所有权分离：附着用户博途绝不关闭；多项目 fail-closed；缺产品包/许可证错误透传
+- MCP：structuredContent+outputSchema、progress 通知、取消安全点、异步派发、注解写全
+- 错误分类 code、只读模式、JSONL 审计、xref.md 交叉引用、语言识别
+
 ## 0.2.0 - 2026-12-27
 - MTA 专用线程串行队列，防 Openness 静默卡死；调用超时带下一步提示
 - export_all/import_changed/compile 按 V21 API 写实（未真机验证）
