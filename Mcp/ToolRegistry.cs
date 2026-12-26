@@ -30,13 +30,14 @@ namespace Zdtx.Mcp
                     null, readOnly: true, destructive: false, idempotent: true),
                 Tool("export_all", "导出全部",
                     "一次导出全部程序到本地文件夹（含安全程序、触摸屏、报警、硬件与网络摘要、软件单元）并生成 index.md 地图与 xref.md。读程序前调一次，之后读文件或用 search，不要逐块调工具。重复导出只同步变化文件，你改过未导入的文件会列出警告。返回目录与统计。",
-                    Props(("outDir", "string", "导出目录，默认工作目录下 tia-export")),
-                    readOnly: true, destructive: false, idempotent: true),
+                    Props(("outDir", "string", "导出目录，默认工作目录下 tia-export，不能是工作目录根")),
+                    // 写本地文件并删陈旧文件：非只读、带破坏性，客户端可拦截确认。
+                    readOnly: false, destructive: true, idempotent: true),
                 Tool("search", "搜代码",
                     "在导出源码树里搜变量名/块名/关键词，只回文件:行号:片段。定位代码先用它，不要逐文件翻。需先 export_all。",
                     Props(("query", "string", "搜索词，必填"),
                           ("dir", "string", "导出目录，可选"),
-                          ("limit", "integer", "最多回几处，默认 50")),
+                          ("limit", "integer", "最多回几处，默认 20，上限钳制")),
                     readOnly: true, destructive: false, idempotent: true),
                 Tool("import_changed", "导入改动",
                     "把导出文件夹里改过的文件导回项目：先 dryRun 看 diff 预览，确认后再实跑。实跑顺序：冲突检查、备份、按依赖顺序导入、编译、失败回滚、保存。永不下载到 PLC。F 块改动需先在博途登录安全程序。",
@@ -46,15 +47,45 @@ namespace Zdtx.Mcp
                           ("save", "boolean", "导入编译成功后保存项目，默认 true")),
                     readOnly: false, destructive: true, idempotent: false),
                 Tool("compile", "编译",
-                    "编译当前项目 PLC，只回错误/警告条数与前几条定位。import_changed 已含编译；单独验证时才调。device 可选指定设备名。",
-                    Props(("device", "string", "设备名，可选，默认全部 PLC")),
-                    readOnly: true, destructive: false, idempotent: true),
+                    "编译当前项目（PLC 与 HMI），只回错误/警告条数与前几条定位（错误优先）。import_changed 已含编译；单独验证时才调。device 可选指定设备名。",
+                    Props(("device", "string", "设备名，可选，默认全部设备")),
+                    // 编译会改项目编译状态：非只读。
+                    readOnly: false, destructive: false, idempotent: true),
             };
         }
+
+        // 每工具合法参数白名单：拼错（如 dryrun）直接报错列合法键，
+        // 不静默忽略——拼错 dryRun 变成实跑导入是事故级误会。
+        private static readonly Dictionary<string, string[]> AllowedArgs =
+            new Dictionary<string, string[]>
+            {
+                ["doctor"] = new string[0],
+                ["connect"] = new[] { "projectPath" },
+                ["status"] = new string[0],
+                ["export_all"] = new[] { "outDir" },
+                ["search"] = new[] { "query", "dir", "limit" },
+                ["import_changed"] = new[] { "dir", "dryRun", "force", "save" },
+                ["compile"] = new[] { "device" },
+            };
 
         public string Call(string name, Dictionary<string, object> args)
         {
             args = args ?? new Dictionary<string, object>();
+            string[] allowed;
+            if (name != null && AllowedArgs.TryGetValue(name, out allowed))
+            {
+                var unknown = new List<string>();
+                foreach (string key in args.Keys)
+                    if (Array.IndexOf(allowed, key) < 0) unknown.Add(key);
+                if (unknown.Count > 0)
+                    throw new TiaException(
+                        "工具 " + name + " 不认识参数: " +
+                        Text.JoinCapped(unknown) + "。",
+                        "合法参数: " + (allowed.Length == 0
+                            ? "（无参数）" : string.Join(", ", allowed)) +
+                        "。注意大小写，如 dryRun 不是 dryrun。",
+                        ErrorCodes.InvalidParams);
+            }
             switch (name)
             {
                 case "doctor": return _tia.Doctor();
@@ -65,7 +96,7 @@ namespace Zdtx.Mcp
                     return _tia.Search(Str(args, "dir"), Str(args, "query"), Int(args, "limit"));
                 case "import_changed":
                     if (Config.ReadOnly && !Bool(args, "dryRun", false))
-                        throw new TiaException("只读模式（TIA_MCP_READ_ONLY=1），禁止导入。",
+                        throw new TiaException("只读模式（TIA_MCP_READ_ONLY），禁止导入。",
                             "去掉该环境变量重启服务器，或只用 dryRun 预览。",
                             ErrorCodes.WriteDisabled);
                     return _tia.ImportChanged(Str(args, "dir"),

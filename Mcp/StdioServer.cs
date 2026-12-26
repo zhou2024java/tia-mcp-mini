@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using Zdtx.Core;
@@ -21,7 +23,13 @@ namespace Zdtx.Mcp
             new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         private readonly object _writeGate = new object();
         private readonly HashSet<string> _cancelled = new HashSet<string>();
+        private readonly HashSet<string> _inFlight = new HashSet<string>();
         private volatile bool _stopping;
+        // stdio 明确 UTF-8（无 BOM）：中文项目名/块名不靠系统代码页猜。
+        private readonly TextReader _stdin = new StreamReader(
+            Console.OpenStandardInput(), new UTF8Encoding(false));
+        private readonly TextWriter _stdout = new StreamWriter(
+            Console.OpenStandardOutput(), new UTF8Encoding(false));
 
         public StdioServer(ToolRegistry tools) { _tools = tools; }
         public void Stop() => _stopping = true;
@@ -29,7 +37,7 @@ namespace Zdtx.Mcp
         public void Run()
         {
             string line;
-            while (!_stopping && (line = Console.In.ReadLine()) != null)
+            while (!_stopping && (line = _stdin.ReadLine()) != null)
             {
                 if (line.Trim().Length == 0) continue;
                 if (line.Length > MaxLineLength)
@@ -51,6 +59,19 @@ namespace Zdtx.Mcp
             Log.Info("stdin 关闭，退出。");
         }
 
+        // 只回本服务器真支持的协议版本：客户端版本在支持表里就用它，
+        // 否则回最新支持版，让客户端决定是否继续，不假装支持未知版本。
+        private static readonly string[] SupportedVersions =
+            { "2025-06-18", "2025-03-26", "2024-11-05" };
+
+        public static string NegotiateVersion(string clientVersion)
+        {
+            if (clientVersion != null &&
+                Array.IndexOf(SupportedVersions, clientVersion) >= 0)
+                return clientVersion;
+            return SupportedVersions[0];
+        }
+
         private void Handle(Dictionary<string, object> req)
         {
             object id = req.ContainsKey("id") ? req["id"] : null;
@@ -66,7 +87,7 @@ namespace Zdtx.Mcp
                             ? parms["protocolVersion"] as string : null;
                         Reply(id, new Dictionary<string, object>
                         {
-                            ["protocolVersion"] = clientVer ?? "2024-11-05",
+                            ["protocolVersion"] = NegotiateVersion(clientVer),
                             ["capabilities"] = new Dictionary<string, object>
                             {
                                 ["tools"] = new Dictionary<string, object>
@@ -93,13 +114,19 @@ namespace Zdtx.Mcp
                         break;
                     case "tools/call":
                         // 异步：不堵 stdin，取消通知能进来。
+                        if (id != null)
+                            lock (_cancelled) _inFlight.Add(id.ToString());
                         ThreadPool.QueueUserWorkItem(_ => CallTool(id, parms));
                         break;
                     case "notifications/cancelled":
                         object rid = parms != null && parms.ContainsKey("requestId")
                             ? parms["requestId"] : null;
+                        // 取消集合只跟踪 in-flight：已完成/未知 id 的取消直接丢，
+                        // 不让集合无限涨，也不误伤之后复用的 id。
                         if (rid != null)
-                            lock (_cancelled) _cancelled.Add(rid.ToString());
+                            lock (_cancelled)
+                                if (_inFlight.Contains(rid.ToString()))
+                                    _cancelled.Add(rid.ToString());
                         Log.Info("收到取消请求 requestId=" + rid +
                                  "（安全点生效，已进 Openness 的调用不强杀）");
                         break;
@@ -130,8 +157,9 @@ namespace Zdtx.Mcp
 
             int step = 0;
             DateTime lastSent = DateTime.MinValue;
+            Action<string> sink = null;
             if (progressToken != null)
-                Progress.Sink = stage =>
+                sink = stage =>
                 {
                     if ((DateTime.Now - lastSent).TotalMilliseconds < 1000) return;
                     lastSent = DateTime.Now;
@@ -142,6 +170,12 @@ namespace Zdtx.Mcp
                         ["message"] = stage
                     });
                 };
+            // AsyncLocal 绑定本次调用：并发调用进度/取消互不串话。
+            Progress.SetForCurrentCall(sink, () =>
+            {
+                if (id == null) return false;
+                lock (_cancelled) return _cancelled.Contains(id.ToString());
+            });
             try
             {
                 lock (_cancelled)
@@ -158,12 +192,21 @@ namespace Zdtx.Mcp
                 Log.Warn("tool " + name + " failed: " + ex.Message);
                 Reply(id, ToolResult(Envelope.Fail(ex), true));
             }
-            finally { Progress.Sink = null; }
+            finally
+            {
+                Progress.SetForCurrentCall(null, null);
+                if (id != null)
+                    lock (_cancelled)
+                    {
+                        _inFlight.Remove(id.ToString());
+                        _cancelled.Remove(id.ToString());
+                    }
+            }
         }
 
         private static Dictionary<string, object> ToolResult(string text, bool isError)
         {
-            string headline = text.Split('\n')[0];
+            string headline = Text.Truncate(text.Split('\n')[0], 300);
             string code = isError ? ExtractCode(headline) : "ok";
             return new Dictionary<string, object>
             {
@@ -207,8 +250,8 @@ namespace Zdtx.Mcp
         {
             lock (_writeGate)
             {
-                Console.Out.WriteLine(_json.Serialize(msg));
-                Console.Out.Flush();
+                _stdout.WriteLine(_json.Serialize(msg));
+                _stdout.Flush();
             }
         }
     }

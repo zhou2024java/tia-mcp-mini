@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Zdtx.Core
 {
@@ -18,6 +19,7 @@ namespace Zdtx.Core
         public const string AccessDenied = "access_denied";
         public const string PortalLost = "portal_lost";
         public const string Timeout = "timeout";
+        public const string Cancelled = "cancelled";
     }
 
     // 带「下一步怎么办」的错误。模型看到错误能自己纠正，不用用户介入。
@@ -33,18 +35,53 @@ namespace Zdtx.Core
         }
     }
 
+    // 省上下文的截断工具：清单封顶、单条截断，截了必须明示省略了多少。
+    public static class Text
+    {
+        public const int MaxListItems = 30;
+
+        public static string Truncate(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length <= max) return s ?? "";
+            return s.Substring(0, max) + "…（截断，原长 " + s.Length + " 字符）";
+        }
+
+        // 清单最多列 cap 条，其余报数不列。
+        public static string JoinCapped(IList<string> items, string sep = ", ",
+            int cap = MaxListItems)
+        {
+            if (items == null || items.Count == 0) return "";
+            int show = Math.Min(items.Count, cap);
+            var parts = new List<string>();
+            for (int i = 0; i < show; i++) parts.Add(items[i]);
+            string s = string.Join(sep, parts);
+            if (items.Count > show)
+                s += sep + "…其余 " + (items.Count - show) + " 项省略";
+            return s;
+        }
+    }
+
     public static class Envelope
     {
         // 统一返回信封：ok 一行结论 + 摘要正文。失败同样结构，附 code 与下一步。
+        // 错误消息截断：西门子原文可能极长，不能整段塞进上下文。
         public static string Ok(string headline, string body = null) =>
-            "ok: " + headline + (string.IsNullOrEmpty(body) ? "" : "\n" + body.TrimEnd());
+            "ok: " + Text.Truncate(headline, 300) +
+            (string.IsNullOrEmpty(body) ? "" : "\n" + body.TrimEnd());
 
         public static string Fail(Exception ex)
         {
             var tia = ex as TiaException;
-            string s = "error[" + (tia != null ? tia.Code : "internal") + "]: " + ex.Message;
-            if (tia != null && tia.NextStep != null) s += "\n下一步: " + tia.NextStep;
+            string s = "error[" + (tia != null ? tia.Code : "internal") + "]: " +
+                       Text.Truncate(ex.Message, 600);
+            if (tia != null && tia.NextStep != null)
+                s += "\n下一步: " + Text.Truncate(tia.NextStep, 300);
             return s;
         }
+
+        // 有正文的失败结论（如 doctor 有 [x] 项）：headline 非 ok，正文保留逐项清单。
+        public static string FailText(string headline, string body, string code) =>
+            "error[" + code + "]: " + Text.Truncate(headline, 300) +
+            (string.IsNullOrEmpty(body) ? "" : "\n" + body.TrimEnd());
     }
 }
