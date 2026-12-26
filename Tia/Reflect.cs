@@ -43,7 +43,8 @@ namespace Zdtx.Tia
                 throw new TiaException(
                     "Openness 方法不存在: " + obj.GetType().Name + "." + method +
                     "（参数 " + args.Length + " 个）。",
-                    "确认博途是 V21 且装了 Openness 选项；把这条报错发给维护者对照 V21 API。");
+                    "确认博途是 V21 且装了 Openness 选项；把这条报错发给维护者对照 V21 API。",
+                    ErrorCodes.NotSupported);
             try { return best.Invoke(obj, args); }
             catch (TargetInvocationException ex) { throw Unwrap(ex); }
         }
@@ -70,9 +71,18 @@ namespace Zdtx.Tia
             if (msg.IndexOf("EngineeringSecurity", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 inner.GetType().Name.IndexOf("Security", StringComparison.OrdinalIgnoreCase) >= 0)
                 return new TiaException("Openness 授权被拒: " + msg,
-                    "确认 Windows 用户在本地组 Siemens TIA Openness 且已注销重登录；博途弹窗点允许。");
+                    "确认 Windows 用户在本地组 Siemens TIA Openness 且已注销重登录；博途弹窗点允许。",
+                    ErrorCodes.AccessDenied);
             if (msg.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0)
-                return new TiaException("目标已存在: " + msg, "导出前先删旧文件，或换空目录。");
+                return new TiaException("目标已存在: " + msg, "导出前先删旧文件，或换空目录。",
+                    ErrorCodes.StateChanged);
+            if (inner.GetType().Name.IndexOf("License", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new TiaException("许可证缺失: " + msg,
+                    "把缺的产品名告诉用户（如 STEP 7 Safety），装好许可证再重试。",
+                    ErrorCodes.AccessDenied);
+            if (inner.GetType().Name.IndexOf("MissingProducts", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new TiaException("项目用了本机没装的产品包: " + msg,
+                    "安装缺的选件包，或换项目。", ErrorCodes.NotSupported);
             return new TiaException(inner.GetType().Name + ": " + msg);
         }
     }

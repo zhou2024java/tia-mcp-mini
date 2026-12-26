@@ -29,7 +29,8 @@ namespace Zdtx.Core
             foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
             {
                 string rel = Relative(dir, f);
-                if (rel == FileName || rel == ".tia-audit.log" || rel == "index.md") continue;
+                if (rel == FileName || rel == ".tia-audit.log" || rel == "index.md" ||
+                    rel.StartsWith(".base/") || rel == ".tia-meta.json") continue;
                 map[rel] = HashFile(f);
             }
             return map;
@@ -66,6 +67,20 @@ namespace Zdtx.Core
                 if (!now.ContainsKey(kv.Key)) deleted.Add(kv.Key);
             changed.Sort(); deleted.Sort();
             return Tuple.Create(changed, deleted);
+        }
+
+        // .tia-meta.json：文件 -> "设备|类型|组路径|语言|安全" 映射（学 rickgaiser manifest）。
+        // import 按映射找回原设备/组，不按文件名猜；同名块靠目录+映射区分。
+        public const string MetaName = ".tia-meta.json";
+        public static void SaveMeta(string dir, Dictionary<string, string> meta) =>
+            File.WriteAllText(Path.Combine(dir, MetaName), Json.Serialize(meta), Encoding.UTF8);
+        public static Dictionary<string, string> LoadMeta(string dir)
+        {
+            string p = Path.Combine(dir, MetaName);
+            if (!File.Exists(p)) return new Dictionary<string, string>();
+            try { return Json.Deserialize<Dictionary<string, string>>(
+                File.ReadAllText(p, Encoding.UTF8)) ?? new Dictionary<string, string>(); }
+            catch { return new Dictionary<string, string>(); }
         }
 
         public static string Relative(string dir, string path) =>

@@ -6,7 +6,7 @@ namespace Zdtx.Core
     // 全部配置走环境变量，不写配置文件：Pi 的 mcp.json 里就能传，改配置不改代码。
     public static class Config
     {
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
 
         public static string WorkDir =>
             Path.GetFullPath(Env("TIA_MCP_WORKDIR") ?? Directory.GetCurrentDirectory());
@@ -22,6 +22,13 @@ namespace Zdtx.Core
 
         // 备份保留份数。
         public static int BackupKeep => IntEnv("TIA_MCP_BACKUP_KEEP", 5, 1, 50);
+
+        // 只读模式：服务端拦截 import_changed（学 BetterTIA/Czarnak 默认只读）。
+        // 隐藏工具不是保护，执行层拦截才是。
+        public static bool ReadOnly => Env("TIA_MCP_READ_ONLY") == "1";
+
+        // search 返回上限，防结果撑爆上下文。
+        public static int MaxSearchResults => IntEnv("TIA_MCP_MAX_SEARCH", 50, 1, 500);
 
         public static bool Verbose => Env("TIA_MCP_VERBOSE") == "1";
 

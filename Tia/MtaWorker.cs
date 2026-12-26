@@ -57,7 +57,8 @@ namespace Zdtx.Tia
             if (!job.Done.Wait(TimeSpan.FromSeconds(timeout)))
                 throw new TiaException(
                     what + " 超过 " + timeout + " 秒未完成。最常见原因：博途弹了 Openness 授权窗没人点。",
-                    "请用户看博途窗口，点允许（Yes to all 以后不再弹）；然后调 status 确认状态，不要重复调 " + what + "。");
+                    "请用户看博途窗口，点允许（Yes to all 以后不再弹）；然后调 status 确认状态，不要重复调 " + what + "（可能仍在执行，重复导入会双写）。",
+                    ErrorCodes.Timeout);
             if (job.Error != null) throw job.Error;
             return job.Result;
         }

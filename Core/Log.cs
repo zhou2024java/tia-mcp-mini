@@ -28,9 +28,13 @@ namespace Zdtx.Core
             {
                 Directory.CreateDirectory(dir);
                 lock (Gate)
+                    // JSONL 审计（学 Czarnak/BetterTIA，含 dryRun 与拒绝记录）。
+                    string esc = detail.Replace("\\", "\\\\").Replace("\"", "\\\"")
+                        .Replace("\r", " ").Replace("\n", " ");
                     File.AppendAllText(Path.Combine(dir, ".tia-audit.log"),
-                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + action + " " +
-                        detail.Replace("\r", " ").Replace("\n", " ") + Environment.NewLine);
+                        "{\"ts\":\"" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                        "\",\"action\":\"" + action + "\",\"detail\":\"" + esc +
+                        "\"}" + Environment.NewLine);
             }
             catch (Exception ex) { Warn("审计日志写入失败: " + ex.Message); }
         }
