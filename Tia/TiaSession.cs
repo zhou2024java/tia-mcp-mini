@@ -44,6 +44,9 @@ namespace Zdtx.Tia
                 return Envelope.Ok("已连接（复用现有连接）", StatusBody());
             }
             _baseAsm = OpennessLoader.Load("Siemens.Engineering.Base");
+            // V21 模块化程序集：PlcSoftware 在 Step7、HmiSoftware 在
+            // WinCCUnified、HmiTarget 在 WinCC，不预加载 GetService 找不到类型。
+            OpennessLoader.LoadModular();
             var tiaType = _baseAsm.GetType("Siemens.Engineering.TiaPortal")
                 ?? throw new TiaException("Siemens.Engineering.TiaPortal 类型不存在。",
                     "确认装的是博途 V21 且含 Openness 选项。", ErrorCodes.NotSupported);
@@ -99,7 +102,8 @@ namespace Zdtx.Tia
                 : "[ok] 读写模式");
             sb.AppendLine(_portal != null
                 ? "[ok] 已连接博途" + (_portalIsOurs ? "（本程序启动）" : "（附着用户实例）")
-                : "[!] 未连接。下一步调 connect；首次会弹授权窗点允许；" +
+                : "[!] 未连接。下一步调 connect；首次会弹授权窗点允许" +
+                  "（V21 起 AllowList 与版本无关，批准一次各版本通用）；" +
                   "只能连同一 Windows 用户下的博途。");
             if (_project != null)
                 sb.AppendLine("[ok] 项目: " + Reflect.GetString(_project, "Name"));
@@ -827,10 +831,26 @@ namespace Zdtx.Tia
                         StringComparison.OrdinalIgnoreCase)) continue;
                 foreach (var item in Reflect.Items(Reflect.Get(device, "DeviceItems")))
                 {
-                    var plc = GetSoftware(item, "Siemens.Engineering.SW.PlcSoftware");
-                    if (plc == null) continue;
-                    object result = Reflect.Call(plc, "Compile");
-                    CollectMessages(Reflect.Get(result, "Messages"), lines, ref errors, ref warnings);
+                    // 官方 Compiling a project：编译走 GetService<ICompilable>().Compile()，
+                    // PlcSoftware/HmiTarget 本身没有 Compile 方法。PLC 与 HMI 都编译。
+                    foreach (string swType in new[]
+                    {
+                        "Siemens.Engineering.SW.PlcSoftware",
+                        "Siemens.Engineering.Hmi.HmiTarget",
+                        "Siemens.Engineering.HmiUnified.HmiSoftware",
+                    })
+                    {
+                        var sw = GetSoftware(item, swType);
+                        if (sw == null) continue;
+                        var compilable = GetService(sw,
+                            "Siemens.Engineering.Compiler.ICompilable");
+                        if (compilable == null) continue;
+                        object result = Reflect.Call(compilable, "Compile");
+                        // CompilerResult.State/ErrorCount/WarningCount（官方），
+                        // Messages 树逐条收集定位。
+                        CollectMessages(Reflect.Get(result, "Messages"),
+                            lines, ref errors, ref warnings);
+                    }
                 }
             }
             string head = errors > 0
@@ -860,7 +880,11 @@ namespace Zdtx.Tia
             }
         }
 
-        // DeviceItem.GetService<T>() 的反射版：按类型全名匹配。
+        // GetService<T>() 的反射版：按类型全名匹配（DeviceItem 取软件、
+        // 软件取 ICompilable 都走这里）。
+        private object GetService(object obj, string typeName) =>
+            GetSoftware(obj, typeName);
+
         private object GetSoftware(object deviceItem, string typeName)
         {
             foreach (var m in deviceItem.GetType().GetMethods())

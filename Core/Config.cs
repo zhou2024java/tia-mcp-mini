@@ -6,7 +6,7 @@ namespace Zdtx.Core
     // 全部配置走环境变量，不写配置文件：Pi 的 mcp.json 里就能传，改配置不改代码。
     public static class Config
     {
-        public const string Version = "0.3.0";
+        public const string Version = "0.3.1";
 
         public static string WorkDir =>
             Path.GetFullPath(Env("TIA_MCP_WORKDIR") ?? Directory.GetCurrentDirectory());

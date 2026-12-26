@@ -22,12 +22,13 @@ namespace Zdtx.Tia
         {
             string env = Environment.GetEnvironmentVariable("TIA_V21_PUBLICAPI");
             if (!string.IsNullOrWhiteSpace(env)) return env.Trim();
-            // 注册表 HKLM\SOFTWARE\Siemens\Automation\Openness\V21\PublicAPI\V21\net48
-            // 值名以真机为准（未验证），逐个试字符串值里像路径的。
+            // 注册表（官方 V21 文档 Major changes 章节）：
+            // HKLM\SOFTWARE\Siemens\Automation\Openness\21.0\PublicAPI\21.0.0.0\net48
+            // 值名以真机为准，逐个试字符串值里像路径的。
             try
             {
                 using (var key = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Siemens\Automation\Openness\V21\PublicAPI\V21\net48"))
+                    @"SOFTWARE\Siemens\Automation\Openness\21.0\PublicAPI\21.0.0.0\net48"))
                 {
                     if (key != null)
                         foreach (string name in key.GetValueNames())
@@ -70,6 +71,32 @@ namespace Zdtx.Tia
                 throw new TiaException("找不到 Openness 程序集: " + path,
                     "确认已装博途 V21 并勾选 Openness 选项；或设置环境变量 TIA_V21_PUBLICAPI 指向 PublicAPI\\V21\\net48 目录后重启。");
             return Assembly.LoadFrom(path);
+        }
+
+        // V21 模块化程序集（官方 Major changes 表）：Base 之外，Step7/Safety/
+        // WinCC/WinCCUnified 各装各的。只加载本机实际存在的，缺哪个功能
+        // 就少哪个，不因缺选件包整体失败。Copy Local 必须 False（官方明令），
+        // 所以全部运行时从博途目录加载，绝不拷 DLL 到程序目录。
+        private static readonly string[] Modular =
+        {
+            "Siemens.Engineering.Step7",
+            "Siemens.Engineering.Safety",
+            "Siemens.Engineering.WinCC.Extension",
+            "Siemens.Engineering.WinCC",
+            "Siemens.Engineering.WinCCUnified",
+        };
+
+        public static void LoadModular()
+        {
+            Hook();
+            foreach (string name in Modular)
+            {
+                string path = Path.Combine(Dir, name + ".dll");
+                if (!File.Exists(path)) continue;
+                try { Assembly.LoadFrom(path); }
+                catch (Exception ex)
+                { Log.Debug("加载 " + name + " 失败（缺选件包时正常）: " + ex.Message); }
+            }
         }
     }
 }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1 - 2026-12-27
+- 对照西门子官方 V21 Openness 文档修正：注册表键改官方 21.0 路径、预加载模块化程序集（Step7/Safety/WinCC/WinCCUnified）、枚举跨程序集查找、compile 改走 ICompilable 并覆盖 HMI、doctor 注明 AllowList 版本无关
+
 ## 0.3.0 - 2026-12-27
 - 新增 doctor（环境体检）与 search（源码树搜索）工具，共 7 个
 - import_changed：dryRun diff 预览、冲突检查、依赖顺序导入、查导入结果 State/Messages、保存策略

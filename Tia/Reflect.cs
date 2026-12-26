@@ -58,7 +58,17 @@ namespace Zdtx.Tia
         // 按类型名找枚举值，找不到返回 null 让调用方降级。
         public static object EnumValue(Assembly asm, string typeName, string value)
         {
-            var t = asm.GetType(typeName);
+            // V21 模块化：枚举可能不在 Base 里（如 Step7/WinCC 程序集），
+            // 先查传入程序集，再扫所有已加载的 Siemens.Engineering*。
+            var t = asm?.GetType(typeName);
+            if (t == null)
+                foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (!a.GetName().Name.StartsWith("Siemens.Engineering"))
+                        continue;
+                    t = a.GetType(typeName);
+                    if (t != null) break;
+                }
             if (t == null || !t.IsEnum) return null;
             try { return Enum.Parse(t, value); } catch { return null; }
         }
