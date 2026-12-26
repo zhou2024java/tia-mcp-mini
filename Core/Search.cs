@@ -17,13 +17,14 @@ namespace Zdtx.Core
             if (!Directory.Exists(dir))
                 throw new TiaException("导出目录不存在: " + dir,
                     "先调 export_all。", ErrorCodes.NotFound);
-            if (limit <= 0) limit = Config.MaxSearchResults;
+            if (limit <= 0) limit = Config.DefaultSearchResults;
+            if (limit > Config.MaxSearchResults) limit = Config.MaxSearchResults;
             var hits = new List<string>();
             int total = 0;
             foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
             {
                 string rel = Manifest.Relative(dir, f);
-                if (rel.StartsWith(".") || rel == "index.md") continue;
+                if (Manifest.IsExcluded(rel)) continue;
                 string ext = Path.GetExtension(f).ToLowerInvariant();
                 if (ext != ".s7dcl" && ext != ".s7res" && ext != ".xml" &&
                     ext != ".json" && ext != ".js" && ext != ".md" && ext != ".awl") continue;

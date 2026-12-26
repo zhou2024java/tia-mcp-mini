@@ -16,7 +16,7 @@ namespace Zdtx.Core
             foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
             {
                 string rel = Manifest.Relative(dir, f);
-                if (rel.StartsWith(".")) continue;
+                if (Manifest.IsExcluded(rel)) continue;
                 files.Add(rel);
             }
             files.Sort();
@@ -29,12 +29,22 @@ namespace Zdtx.Core
                           "找变量/块用 search 工具，改接口前看 xref.md 的 dependents。");
             if (notes != null && notes.Count > 0)
             {
-                sb.AppendLine("\n## 导出说明（导不出/降级项）");
-                foreach (string n in notes) sb.AppendLine("- " + n);
+                sb.AppendLine("\n## 导出说明（导不出/降级项，共 " + notes.Count + " 项）");
+                foreach (string n in notes.GetRange(0, Math.Min(notes.Count, 30)))
+                    sb.AppendLine("- " + Text.Truncate(n, 200));
+                if (notes.Count > 30)
+                    sb.AppendLine("- …其余 " + (notes.Count - 30) + " 项省略");
             }
             sb.AppendLine("\n## 文件清单");
+            int fileShown = 0;
             foreach (string rel in files)
             {
+                if (++fileShown > 500)
+                {
+                    sb.AppendLine("- …其余 " + (files.Count - 500) +
+                                  " 个文件省略，用 search 定位。");
+                    break;
+                }
                 long kb = new FileInfo(Path.Combine(dir, rel)).Length / 1024;
                 string tag = "";
                 string m;
@@ -77,8 +87,8 @@ namespace Zdtx.Core
             int shown = 0;
             foreach (var kv in forward)
             {
-                if (shown++ >= 200) break;
-                sb.AppendLine("- " + kv.Key + " -> " + string.Join(", ", kv.Value));
+                if (shown++ >= 100) break;
+                sb.AppendLine("- " + kv.Key + " -> " + Text.JoinCapped(kv.Value, ", ", 10));
             }
             if (shown == 0) sb.AppendLine("- （未扫到跨块引用）");
 
@@ -90,12 +100,12 @@ namespace Zdtx.Core
             var keys = new List<string>(dependents.Keys);
             keys.Sort();
             foreach (string k in keys)
-                xb.AppendLine("- " + k + " 被引用: " + string.Join(", ", dependents[k]));
+                xb.AppendLine("- " + k + " 被引用: " + Text.JoinCapped(dependents[k], ", ", 20));
             if (keys.Count == 0) xb.AppendLine("- （无）");
-            File.WriteAllText(Path.Combine(dir, "xref.md"), xb.ToString(), Encoding.UTF8);
+            Manifest.AtomicWrite(Path.Combine(dir, "xref.md"), xb.ToString());
 
             string path = Path.Combine(dir, "index.md");
-            File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+            Manifest.AtomicWrite(path, sb.ToString());
             return path;
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Zdtx.Mcp;
 using Zdtx.Tia;
 
@@ -172,6 +173,240 @@ namespace Zdtx.Core
                 }
                 finally { Environment.SetEnvironmentVariable("TIA_MCP_READ_ONLY", null); }
             });
+
+
+            // ---- v0.4.0 P0 回归 ----
+            Check("Scan 排除 .backups/.staging/xref/点目录", () =>
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "tia-mcp-selftest-" +
+                    Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(dir, ".backups"));
+                    Directory.CreateDirectory(Path.Combine(dir, ".staging"));
+                    Directory.CreateDirectory(Path.Combine(dir, "PLC", ".hidden"));
+                    File.WriteAllText(Path.Combine(dir, ".backups", "b.xml"), "x");
+                    File.WriteAllText(Path.Combine(dir, ".staging", "s.xml"), "x");
+                    File.WriteAllText(Path.Combine(dir, "PLC", ".hidden", "h.xml"), "x");
+                    File.WriteAllText(Path.Combine(dir, "xref.md"), "x");
+                    File.WriteAllText(Path.Combine(dir, "index.md"), "x");
+                    File.WriteAllText(Path.Combine(dir, "PLC", "Main.s7dcl"), "x");
+                    var scan = Manifest.Scan(dir);
+                    return scan.Count == 1 && scan.ContainsKey("PLC/Main.s7dcl");
+                }
+                finally { Directory.Delete(dir, true); }
+            });
+            Check("未知参数 dryrun 拼错报错列合法键", () =>
+            {
+                using (var tia = new TiaSession())
+                {
+                    try
+                    {
+                        new ToolRegistry(tia).Call("import_changed",
+                            new Dictionary<string, object> { ["dryrun"] = true });
+                        return false;
+                    }
+                    catch (TiaException ex)
+                    {
+                        return ex.Code == ErrorCodes.InvalidParams &&
+                               ex.NextStep.Contains("dryRun");
+                    }
+                }
+            });
+            Check("manifest 损坏报错停手", () =>
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "tia-mcp-selftest-" +
+                    Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                try
+                {
+                    File.WriteAllText(Path.Combine(dir, Manifest.FileName), "{坏");
+                    try { Manifest.Load(dir); return false; }
+                    catch (TiaException ex)
+                    { return ex.Message.Contains("损坏"); }
+                }
+                finally { Directory.Delete(dir, true); }
+            });
+            Check("meta 损坏报错停手", () =>
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "tia-mcp-selftest-" +
+                    Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                try
+                {
+                    File.WriteAllText(Path.Combine(dir, Manifest.MetaName), "不是json");
+                    try { Manifest.LoadMeta(dir); return false; }
+                    catch (TiaException) { return true; }
+                }
+                finally { Directory.Delete(dir, true); }
+            });
+            Check("原子写不留临时文件", () =>
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "tia-mcp-selftest-" +
+                    Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                try
+                {
+                    Manifest.Save(dir, new Dictionary<string, string>
+                        { ["a.s7dcl"] = "abc" });
+                    Manifest.Save(dir, new Dictionary<string, string>
+                        { ["a.s7dcl"] = "def" });
+                    return Manifest.Load(dir)["a.s7dcl"] == "def" &&
+                           Directory.GetFiles(dir, ".tmp-*").Length == 0;
+                }
+                finally { Directory.Delete(dir, true); }
+            });
+            Check("导出同步删陈旧+用户改过保留副本", () =>
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "tia-mcp-selftest-" +
+                    Guid.NewGuid().ToString("N"));
+                string staging = Path.Combine(dir, ".staging");
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(dir, "PLC"));
+                    Directory.CreateDirectory(Path.Combine(staging, "PLC"));
+                    File.WriteAllText(Path.Combine(dir, "PLC", "Old.s7dcl"), "old");
+                    File.WriteAllText(Path.Combine(dir, "PLC", "Edited.s7dcl"), "mine");
+                    File.WriteAllText(Path.Combine(staging, "PLC", "Main.s7dcl"), "new");
+                    var r = ExportSync.Sync(staging, dir,
+                        new List<string> { "PLC/Edited.s7dcl" });
+                    return !File.Exists(Path.Combine(dir, "PLC", "Old.s7dcl")) &&
+                           !File.Exists(Path.Combine(dir, "PLC", "Edited.s7dcl")) &&
+                           r.PreservedEdited.Count == 1 &&
+                           File.Exists(Path.Combine(r.PreservedDir,
+                               "PLC", "Edited.s7dcl")) &&
+                           File.Exists(Path.Combine(dir, "PLC", "Main.s7dcl"));
+                }
+                finally { Directory.Delete(dir, true); }
+            });
+            Check("导入分类: 只读跳过/F文本拒绝/监控拒绝/画面可导", () =>
+            {
+                var meta = new Dictionary<string, string>
+                {
+                    ["PLC/blocks/F.s7dcl"] = "PLC|block||LAD|F|",
+                    ["PLC/watch/W.xml"] = "PLC|watch||-|-|",
+                    ["HMI/hmi/screens/S.xml"] = "HMI|hmi-classic-screen||-|-|",
+                };
+                var changed = new List<string>
+                {
+                    "hardware.md", "PLC/hmi/a.json", "PLC/blocks/X.s7res",
+                    "PLC/blocks/F.s7dcl", "PLC/watch/W.xml",
+                    "HMI/hmi/screens/S.xml", "PLC/blocks/Main.s7dcl",
+                };
+                var plan = ImportPlan.Classify(changed, meta);
+                return ImportPlan.Rels(plan, ImportPlan.Verdict.Skipped).Count == 3 &&
+                       ImportPlan.Rels(plan, ImportPlan.Verdict.Rejected).Count == 2 &&
+                       ImportPlan.Rels(plan, ImportPlan.Verdict.Importable).Count == 2;
+            });
+            Check("READ_ONLY 支持 true/1", () =>
+                Config.IsTrue("true") && Config.IsTrue("True") &&
+                Config.IsTrue("1") && !Config.IsTrue("0") &&
+                !Config.IsTrue("yes") && !Config.IsTrue(null));
+            Check("export/compile 注解非 readOnly", () =>
+            {
+                using (var tia = new TiaSession())
+                {
+                    foreach (object t in new ToolRegistry(tia).List())
+                    {
+                        var tool = (Dictionary<string, object>)t;
+                        string name = tool["name"].ToString();
+                        if (name != "export_all" && name != "compile") continue;
+                        var ann = (Dictionary<string, object>)tool["annotations"];
+                        if ((bool)ann["readOnlyHint"]) return false;
+                    }
+                    return true;
+                }
+            });
+            Check("版本 0.4.0", () => Config.Version == "0.4.0");
+            Check("initialize 只回支持版本", () =>
+                StdioServer.NegotiateVersion("2024-11-05") == "2024-11-05" &&
+                StdioServer.NegotiateVersion("2099-01-01") != "2099-01-01" &&
+                StdioServer.NegotiateVersion(null) != null);
+            Check("EnumValue 失败 fail-closed", () =>
+            {
+                try
+                {
+                    Reflect.EnumValue(null,
+                        "Siemens.Engineering.SW.ImportDocumentOptions", "Override");
+                    return false;
+                }
+                catch (TiaException) { return true; }
+            });
+            Check("outDir 禁等于工作目录根", () =>
+            {
+                string old = Environment.GetEnvironmentVariable("TIA_MCP_WORKDIR");
+                string dir = Path.Combine(Path.GetTempPath(), "tia-mcp-selftest-" +
+                    Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                Environment.SetEnvironmentVariable("TIA_MCP_WORKDIR", dir);
+                try
+                {
+                    try { PathGuard.RequireExportDir(dir); return false; }
+                    catch (TiaException) { return true; }
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable("TIA_MCP_WORKDIR", old);
+                    Directory.Delete(dir, true);
+                }
+            });
+            Check("search 默认20且 limit 钳上限", () =>
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "tia-mcp-selftest-" +
+                    Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                try
+                {
+                    var lines = new List<string>();
+                    for (int i = 0; i < 80; i++) lines.Add("Motor_" + i);
+                    File.WriteAllText(Path.Combine(dir, "Main.s7dcl"),
+                        string.Join("\n", lines));
+                    string def = SourceSearch.Search(dir, "Motor", 0);
+                    string big = SourceSearch.Search(dir, "Motor", 9999);
+                    return def.Contains("只显示前 20 处") &&
+                           big.Contains("只显示前 " + Config.MaxSearchResults + " 处");
+                }
+                finally { Directory.Delete(dir, true); }
+            });
+            Check("MtaWorker 取消的排队任务不执行", () =>
+            {
+                using (var worker = new MtaWorker())
+                {
+                    var gate = new ManualResetEventSlim(false);
+                    var started = new ManualResetEventSlim(false);
+                    bool secondRan = false;
+                    var first = new Thread(() => worker.Run(() =>
+                    {
+                        started.Set();
+                        gate.Wait(10000);
+                        return "first";
+                    }, "first"));
+                    first.Start();
+                    started.Wait(5000);
+                    bool cancelled = false;
+                    try
+                    {
+                        worker.Run(() => { secondRan = true; return "second"; },
+                            "second", () => true, 30);
+                    }
+                    catch (TiaException ex)
+                    { cancelled = ex.Code == ErrorCodes.Cancelled; }
+                    gate.Set();
+                    first.Join(5000);
+                    Thread.Sleep(300);
+                    return cancelled && !secondRan;
+                }
+            });
+            Check("doctor 有 x 项时 headline 非 ok", () =>
+            {
+                using (var tia = new TiaSession())
+                {
+                    string r = tia.Doctor();
+                    return !r.Contains("[x]") || !r.StartsWith("ok:");
+                }
+            });
+            Check("错误消息截断", () =>
+                Envelope.Fail(new TiaException(new string('x', 5000))).Length < 800);
 
             Console.Error.WriteLine("selftest: " + pass + " pass, " + fail + " fail");
             return fail == 0 ? 0 : 1;

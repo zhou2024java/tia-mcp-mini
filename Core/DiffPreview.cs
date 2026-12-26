@@ -24,8 +24,15 @@ namespace Zdtx.Core
         public static string Preview(string dir, List<string> changed)
         {
             var sb = new StringBuilder();
+            int shown = 0;
             foreach (string rel in changed)
             {
+                if (++shown > Text.MaxListItems)
+                {
+                    sb.AppendLine("…其余 " + (changed.Count - Text.MaxListItems) +
+                                  " 个文件省略，先导入这一批或缩小改动范围。");
+                    break;
+                }
                 string cur = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
                 string old = Path.Combine(dir, ".base",
                     rel.Replace('/', Path.DirectorySeparatorChar));
