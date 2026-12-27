@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Text;
 using Zdtx.Core;
 using Zdtx.Mcp;
@@ -8,7 +9,8 @@ namespace Zdtx
 {
     // 入口：MCP stdio 服务器。Pi 在本地以子进程方式启动本程序，
     // 通过 stdin/stdout 收发 JSON-RPC。日志只能写 stderr，不能污染 stdout。
-    // 用法: tia-mcp-mini [--selftest|--version|--help]
+    // 用法: 双击 = 一键准备（找博途/建目录/打印配置）；
+    // AI 以子进程启动（stdin 是管道）= MCP 服务器。--setup 同双击。
     internal static class Program
     {
         private static int Main(string[] args)
@@ -29,14 +31,19 @@ namespace Zdtx
                         return 0;
                     case "--selftest":
                         return SelfTest.Run();
+                    case "--setup":
+                        return Setup.Run(pause: false);
                     case "--help":
                         Console.Error.WriteLine(
-                            "tia-mcp-mini " + Config.Version + " — 博途 V21 极简 MCP（stdio）\n" +
-                            "环境变量: TIA_MCP_WORKDIR 工作目录 / TIA_MCP_EXPORT_DIR 导出目录 / " +
-                            "TIA_MCP_TIMEOUT 超时秒 / TIA_V21_PUBLICAPI Openness 目录 / TIA_MCP_VERBOSE=1 调试日志");
+                            "tia-mcp-mini " + Config.Version + " — 博途 V21 极简 MCP\n" +
+                            "双击本程序：一键准备并打印要粘给 AI 的配置。\n" +
+                            "AI 启动本程序：自动进入 MCP 服务器模式，无需任何环境变量。");
                         return 0;
                 }
             }
+            // 双击运行（stdin 是控制台而非管道）= 一键准备，不进服务器模式。
+            if (!Console.IsInputRedirected) return Setup.Run(pause: true);
+            try { Directory.CreateDirectory(Config.WorkDir); } catch { }
             Log.Info("tia-mcp-mini " + Config.Version + " starting, workdir=" + Config.WorkDir);
             using (var tia = new TiaSession())
             {

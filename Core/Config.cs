@@ -3,13 +3,23 @@ using System.IO;
 
 namespace Zdtx.Core
 {
-    // 全部配置走环境变量，不写配置文件：Pi 的 mcp.json 里就能传，改配置不改代码。
+    // 零配置默认：不设任何环境变量就能跑。环境变量只是可选覆盖。
     public static class Config
     {
         public const string Version = "0.4.0";
 
-        public static string WorkDir =>
-            Path.GetFullPath(Env("TIA_MCP_WORKDIR") ?? Directory.GetCurrentDirectory());
+        // 默认工作目录 = exe 旁边的 tia-work，自动建。AI 从哪个目录启动
+        // 本程序都不影响。环境变量只是可选覆盖，不设也能跑。
+        public static string WorkDir
+        {
+            get
+            {
+                string env = Env("TIA_MCP_WORKDIR");
+                if (env != null) return Path.GetFullPath(env);
+                string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+                return Path.Combine(exeDir, "tia-work");
+            }
+        }
 
         public static string DefaultExportDir =>
             Env("TIA_MCP_EXPORT_DIR") ?? Path.Combine(WorkDir, "tia-export");

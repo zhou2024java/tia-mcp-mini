@@ -14,5 +14,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Web.Extensions" />
+    <!-- 自带 net48 引用程序集：没装 Visual Studio / 目标包的机器也能 dotnet build，
+         这是 build-release.cmd 能一键编译的前提。 -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 </Project>

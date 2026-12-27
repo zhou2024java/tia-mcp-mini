@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- 放电脑上就能用：双击 exe 一键准备（自动探测博途 V21 Openness 注册表/各盘默认路径、自动建 exe 旁 tia-work、生成并打印零环境变量 mcp.json）；工作目录默认 exe 旁 tia-work 不再依赖启动目录；全部环境变量改可选覆盖；install.cmd 双击一步（拿 exe 后转交 exe --setup）；INSTALL.md 三行话
+- 不再是半成品：build-release.cmd 一键构建（自动找/下载便携 .NET SDK、编译、自检、exe 到 dist）；install.cmd/install.ps1 一键安装（下载 Release exe、检测博途 V21 Openness、生成 mcp.json）；GitHub Actions 打 tag 自动编译发布 exe 到 Release，普通构建也上传 exe artifact；csproj 加 net48 引用程序集包，没装 VS 也能编译；INSTALL.md 大白话三步上手
+
 ## 0.4.0 - 2026-12-27
 - 官方 V21 签名修正：软件走 GetService<SoftwareContainer>().Software 转型分发；ExportAsDocuments 两参数（目录+无扩展名）查 State/Messages；ImportFromDocuments 改 Blocks/Types 组合接收者、枚举 Siemens.Engineering.SW.ImportDocumentOptions；XML 导入改 Blocks.Import/TagTables.Import/Screens.Import；软件单元改 PlcUnitProvider.UnitGroup.Units+SafetyUnits；经典屏 ScreenFolder.Screens/Folders 递归并补 TagFolder/VBScriptFolder/TextLists XML；备份枚举 ProjectArchivationMode；EnumValue 失败 fail-closed
 - 防假成功：export/compile 零软件/零导出/零编译明确报错且不动旧树；compile 用 ErrorCount/WarningCount、device 无匹配报错；导入结果状态白名单

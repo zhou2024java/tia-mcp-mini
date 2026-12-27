@@ -19,7 +19,7 @@ namespace Zdtx.Core
                 !string.Equals(full, Config.WorkDir, StringComparison.OrdinalIgnoreCase))
                 throw new TiaException(what + " 不在工作目录内: " + full,
                     "把项目副本放进 " + Config.WorkDir +
-                    "，或用环境变量 TIA_MCP_WORKDIR 改工作目录后重启本服务器。",
+                    "。",
                     ErrorCodes.InvalidParams);
             return full;
         }

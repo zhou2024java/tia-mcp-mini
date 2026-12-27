@@ -9,7 +9,7 @@ namespace Zdtx.Tia
     // 从本机博途 V21 安装目录加载 Openness 程序集。
     // 程序集不可再分发，不能放进仓库；运行时动态加载，所以本项目编译期不引用西门子 DLL，
     // 全部通过反射调用（见 TiaSession）。这样在没有博途的机器上也能编译和看代码。
-    // 目录查找顺序：环境变量 TIA_V21_PUBLICAPI > 注册表 > 默认安装路径。
+    // 自动探测：注册表 > 各盘默认路径，环境变量只是手动覆盖，用户不用设。
     public static class OpennessLoader
     {
         public const string DefaultDir =
@@ -18,28 +18,60 @@ namespace Zdtx.Tia
         private static string _dir;
         public static string Dir => _dir ?? (_dir = ResolveDir());
 
+        // 自动探测，用户不用设任何东西：注册表（Openness 键 + TIAP21 安装目录）
+        // > 各盘默认安装路径。每个候选都验 Base.dll 真在才认。
+        // 环境变量只是探测不到时的手动覆盖。
         private static string ResolveDir()
         {
             string env = Environment.GetEnvironmentVariable("TIA_V21_PUBLICAPI");
-            if (!string.IsNullOrWhiteSpace(env)) return env.Trim();
-            // 注册表（官方 V21 文档 Major changes 章节）：
-            // HKLM\SOFTWARE\Siemens\Automation\Openness\21.0\PublicAPI\21.0.0.0\net48
-            // 值名以真机为准，逐个试字符串值里像路径的。
+            if (!string.IsNullOrWhiteSpace(env) && HasBase(env.Trim())) return env.Trim();
+            foreach (string c in Candidates())
+                if (HasBase(c)) return c;
+            return DefaultDir; // 探测不到：回默认路径，Available=false，doctor/setup 会提示装博途
+        }
+
+        private static bool HasBase(string dir) =>
+            !string.IsNullOrEmpty(dir) &&
+            File.Exists(Path.Combine(dir, "Siemens.Engineering.Base.dll"));
+
+        private static System.Collections.Generic.IEnumerable<string> Candidates()
+        {
+            // 注册表 Openness 键：值里像路径的都试（值名以真机为准）
+            foreach (string v in RegistryValues(
+                @"SOFTWARE\Siemens\Automation\Openness\21.0\PublicAPI\21.0.0.0\net48"))
+                yield return v;
+            // 注册表 TIAP21 安装目录 -> PublicAPI 子目录
+            foreach (string v in RegistryValues(
+                @"SOFTWARE\Siemens\Automation\_InstalledSW\TIAP21"))
+            {
+                yield return Path.Combine(v, @"PublicAPI\V21\net48");
+                yield return v;
+            }
+            // 各盘默认路径
+            foreach (string drive in new[] { "C", "D", "E" })
+            {
+                yield return drive + @":\Program Files\Siemens\Automation\Portal V21\PublicAPI\V21\net48";
+                yield return drive + @":\Program Files (x86)\Siemens\Automation\Portal V21\PublicAPI\V21\net48";
+            }
+        }
+
+        private static System.Collections.Generic.IEnumerable<string> RegistryValues(string subKey)
+        {
+            var values = new System.Collections.Generic.List<string>();
             try
             {
-                using (var key = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Siemens\Automation\Openness\21.0\PublicAPI\21.0.0.0\net48"))
+                using (var key = Registry.LocalMachine.OpenSubKey(subKey))
                 {
                     if (key != null)
                         foreach (string name in key.GetValueNames())
                         {
                             string v = key.GetValue(name) as string;
-                            if (!string.IsNullOrEmpty(v) && Directory.Exists(v)) return v;
+                            if (!string.IsNullOrEmpty(v) && Directory.Exists(v)) values.Add(v);
                         }
                 }
             }
             catch (Exception ex) { Log.Debug("注册表查 Openness 路径失败: " + ex.Message); }
-            return DefaultDir;
+            return values;
         }
 
         private static bool _hooked;
@@ -69,7 +101,7 @@ namespace Zdtx.Tia
             string path = Path.Combine(Dir, assemblyName + ".dll");
             if (!File.Exists(path))
                 throw new TiaException("找不到 Openness 程序集: " + path,
-                    "确认已装博途 V21 并勾选 Openness 选项；或设置环境变量 TIA_V21_PUBLICAPI 指向 PublicAPI\\V21\\net48 目录后重启。");
+                    "装博途 V21 并勾选 Openness 选项，装完双击本程序重新检测。");
             return Assembly.LoadFrom(path);
         }
 

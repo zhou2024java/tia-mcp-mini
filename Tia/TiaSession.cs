@@ -176,7 +176,7 @@ namespace Zdtx.Tia
             Line(OpennessLoader.Available,
                 "Openness 程序集: " + OpennessLoader.Dir,
                 "Openness 程序集未找到: " + OpennessLoader.Dir +
-                "。修复: 装博途 V21 并勾选 Openness，或设 TIA_V21_PUBLICAPI。");
+                "。修复: 装博途 V21 并勾选 Openness，装完双击本程序重新检测。");
             Line(InOpennessGroup(),
                 "当前用户在 Siemens TIA Openness 组",
                 "当前用户不在 Siemens TIA Openness 组。" +
@@ -185,12 +185,12 @@ namespace Zdtx.Tia
             Line(DirWritable(Config.WorkDir, out workErr),
                 "工作目录可写: " + Config.WorkDir,
                 "工作目录不可写: " + Config.WorkDir + "（" + workErr +
-                "）。修复: 换可写目录或改 TIA_MCP_WORKDIR。");
+                "）。修复: 把 exe 挪到可写文件夹。");
             string exportErr;
             Line(DirWritable(Config.DefaultExportDir, out exportErr),
                 "导出目录可写: " + Config.DefaultExportDir,
                 "导出目录不可写: " + Config.DefaultExportDir + "（" + exportErr +
-                "）。修复: 换可写目录或改 TIA_MCP_EXPORT_DIR。");
+                "）。修复: 把 exe 挪到可写文件夹。");
             sb.AppendLine(Config.ReadOnly
                 ? "[!] 只读模式开着，import_changed 实跑会被拒"
                 : "[ok] 读写模式");

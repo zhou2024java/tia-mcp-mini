@@ -8,3 +8,6 @@ tia-export/
 .backups/
 .tia-audit.log
 .tia-manifest.json
+dist/
+.tools/
+mcp.json

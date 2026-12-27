@@ -38,6 +38,12 @@ namespace Zdtx.Core
                         ((Dictionary<string, object>)list[1])["name"].ToString() == "connect";
                 }
             });
+            Check("一键准备配置片段零环境变量", () =>
+            {
+                string json = Setup.McpJson(@"C:\tools\tia-mcp-mini.exe");
+                return json.Contains("tia-mcp-mini.exe") && !json.Contains("env") &&
+                    json.Contains("\\\\tools");
+            });
             Check("未知工具报错带可用清单", () =>
             {
                 using (var tia = new TiaSession())
