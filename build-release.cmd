@@ -1,10 +1,9 @@
 @echo off
-chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 echo ============================================
-echo  tia-mcp-mini 一键构建
-echo  自动找 .NET，没有就下载便携版，不装系统
+echo  tia-mcp-mini one-click build
+echo  Finds .NET, or downloads a portable SDK
 echo ============================================
 echo.
 
@@ -17,7 +16,7 @@ if exist ".tools\dotnet\dotnet.exe" (
   goto build
 )
 
-echo [1/3] 本机没找到 .NET，下载便携版 SDK（约 200MB，只下这一次）...
+echo [1/3] .NET not found. Downloading portable SDK (about 200MB, once)...
 if not exist ".tools" mkdir ".tools"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference='Stop';" ^
@@ -25,18 +24,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "Expand-Archive '.tools\dotnet-sdk.zip' -DestinationPath '.tools\dotnet' -Force;" ^
   "Remove-Item '.tools\dotnet-sdk.zip'"
 if errorlevel 1 (
-  echo 下载失败。检查网络后重新双击本脚本即可。
+  echo Download failed. Check network, then double-click this script again.
   pause
   exit /b 1
 )
 set "DOTNET=%~dp0.tools\dotnet\dotnet.exe"
 
 :build
-echo [2/3] 编译 Release 版 exe...
+echo [2/3] Building Release exe...
 "%DOTNET%" build -c Release --nologo -v q
 if errorlevel 1 (
   echo.
-  echo 编译失败。把上面的红色报错截图发给 Muse。
+  echo Build failed. Screenshot the red errors above and send to Muse.
   pause
   exit /b 1
 )
@@ -44,21 +43,21 @@ if errorlevel 1 (
 if not exist "dist" mkdir "dist"
 copy /y "bin\Release\net48\tia-mcp-mini.exe" "dist\tia-mcp-mini.exe" >nul
 
-echo [3/3] 跑自检...
+echo [3/3] Running self-test...
 "dist\tia-mcp-mini.exe" --selftest
 if errorlevel 1 (
   echo.
-  echo 自检没全过，把上面的输出截图发给 Muse。
+  echo Self-test did not fully pass. Screenshot the output above.
   pause
   exit /b 1
 )
 
 echo.
 echo ============================================
-echo  成功！exe 在这里：
+echo  Success! exe is here:
 echo  %~dp0dist\tia-mcp-mini.exe
 echo.
-echo  下一步：双击 install.cmd 自动生成配置，
-echo  或者看 INSTALL.md 三步上手。
+echo  Next: double-click the exe, paste the
+echo  printed config to your AI. See INSTALL.md.
 echo ============================================
 pause
